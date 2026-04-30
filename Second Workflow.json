@@ -1,0 +1,654 @@
+{
+  "name": "Second Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7938f4fd-4600-4bb2-aa7d-216dfc4daea3",
+              "leftValue": "={{ $json.Subject }}",
+              "rightValue": "Re:",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        640,
+        -80
+      ],
+      "id": "b8063c1c-bf81-4f72-b16d-a680c0f16287",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an HR interview evaluator. Evaluate the candidate's interview responses.\n\n**Candidate Information:**\n- Name: {{ $json[\"Candidate Name\"] }}\n- Position Applied: {{ $json[\"Suggested Position\"] }}\n- Years of Experience: {{ $json.Experience }}\n- Skills: {{ $json.Habilities }}\n\n**Candidate's Email Response:**\n{{ $('Gmail Trigger').item.json.snippet }}\n\n**Instructions:**\n1. Evaluate each answer for relevance, depth, and demonstrated knowledge for the {{ $json[\"Suggested Position\"] }} position\n2. Score from 0 to 100\n3. Return ONLY valid JSON, nothing else:\n\n{\"Interview_Score\": <number>, \"Evaluation_Summary\": \"<brief evaluation>\"}",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1088,
+        -80
+      ],
+      "id": "cd4307c1-95c2-4e96-a9a9-4d006f152479",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1088,
+        176
+      ],
+      "id": "63fb3897-ffcb-43c6-aa67-a5efe5b38745",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "y1kwjvxVnW3RCR04",
+          "name": "OpenAi account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.output;\n\n// Remove markdown code blocks if present\nconst cleaned = raw.replace(/```json\\n?/g, '').replace(/```\\n?/g, '').trim();\n\nconst parsed = JSON.parse(cleaned);\n\n// Get candidate data from Airtable Search records node\nconst candidate = $('Search records').first().json;\n\nreturn [{\n  json: {\n    Full_Name: candidate[\"Candidate Name\"],\n    Email: candidate.Email,\n    Position_Applied: candidate[\"Suggested Position\"],\n    Interview_Score: parsed.Interview_Score,\n    Final_Score: Math.round((Number(candidate.Score) * 0.4) + (parsed.Interview_Score * 0.6)),\n    Evaluation_Summary: parsed.Evaluation_Summary,\n    Status: parsed.Interview_Score >= 70 ? \"INTERVIEW_PASSED\" : \"INTERVIEW_FAILED\",\n    Phone_Number: candidate[\"Phone number\"],\n    Record_Id: candidate.id\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -80
+      ],
+      "id": "ec2821b2-b821-4025-a9d7-16468b766eae",
+      "name": "Parse Interview Score"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Parse Interview Score').item.json.Email }}",
+        "subject": "=Update on Your Application - {{ $('Parse Interview Score').item.json.Position_Applied }}",
+        "message": "=<h2>Dear {{ $('Parse Interview Score').item.json.Full_Name }},</h2>  <p>Thank you for completing the interview questions for the <strong>{{ $('Parse Interview Score').item.json.Position_Applied }}</strong> position.</p>  <p>We are pleased to inform you that after a thorough review of your resume and interview responses, you have been selected to move forward in our hiring process.</p>  <p><strong>Your Evaluation:</strong></p> <ul>   <li>Resume Score: {{ $('Parse Interview Score').item.json.AI_Score }}/100</li>   <li>Interview Score: {{ $('Parse Interview Score').item.json.Interview_Score }}/100</li>   <li>Final Score: {{ $('Parse Interview Score').item.json.Final_Score }}/100</li> </ul>  <p>Our HR team will contact you shortly to schedule the next steps.</p>  <p>Best regards,<br>HR Recruitment Team</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2112,
+        -176
+      ],
+      "id": "d751a79b-3a06-4e8e-b775-22078679c357",
+      "name": "Send Result Email",
+      "webhookId": "4b44f066-24ef-4f90-83e4-a40751dde3d1",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ywLQQstLkR9YAjZH",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b4fdc7ae-6531-4854-8c62-cbac3f0e9e70",
+              "leftValue": "={{ $json.fields.Status }}",
+              "rightValue": "Interviewed",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1888,
+        -80
+      ],
+      "id": "47367580-4370-4126-9b8c-53c8551f30b4",
+      "name": "Check Interview Result"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Parse Interview Score').item.json.Email }}",
+        "subject": "=Update on Your Application - {{ $('Parse Interview Score').item.json.Position_Applied }}",
+        "message": "=<h2>Dear {{ $('Parse Interview Score').item.json.Full_Name }},</h2>  <p>Thank you for your interest in the <strong>{{ $('Parse Interview Score').item.json.Position_Applied }}</strong> position and for taking the time to complete the interview questions.</p>  <p>After careful review, we have decided to move forward with other candidates whose qualifications more closely match our current needs.</p>  <p>We encourage you to apply for future openings that match your skills.</p>  <p>We wish you the best in your career.</p>  <p>Best regards,<br>HR Recruitment Team</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2112,
+        16
+      ],
+      "id": "536f8425-19e9-448d-9315-bc994f7fde2d",
+      "name": "Send a message",
+      "webhookId": "3c8d43f4-84f2-4147-b2d1-9bdf77a8ad6b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ywLQQstLkR9YAjZH",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "729efa3708bac5ce0475827307f213f9bb773b3c635f24281cff5892bc47fec8@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Human Resources"
+        },
+        "start": "={{ DateTime.now().plus({ days: 3 }).set({ hour: 10, minute: 0 }).toISO() }}",
+        "end": "={{ DateTime.now().plus({ days: 3 }).set({ hour: 11, minute: 0 }).toISO() }}",
+        "additionalFields": {
+          "attendees": [
+            "={{ $('Parse Interview Score').item.json.Email }}"
+          ],
+          "conferenceDataUi": {
+            "conferenceDataValues": {
+              "conferenceSolution": "hangoutsMeet"
+            }
+          },
+          "description": "=Entrevista presencial para el puesto de {{ $('Parse Interview Score').item.json.Position_Applied }}  Candidato: {{ $('Parse Interview Score').item.json.Full_Name }} Email: {{ $('Parse Interview Score').item.json.Email }} Final Score: {{ $('Parse Interview Score').item.json.Final_Score }}/100 Interview Score: {{ $('Parse Interview Score').item.json.Interview_Score }}/100  Evaluación AI: {{ $('Parse Interview Score').item.json.Evaluation_Summary }}",
+          "sendUpdates": "all"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        2336,
+        -176
+      ],
+      "id": "ec4c6df6-de22-4dea-b441-16b69b5df427",
+      "name": "Create an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "MMtwjrXNsndydw8e",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "filters": {
+          "q": "subject:Re: Application Received"
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        416,
+        -80
+      ],
+      "id": "37c48352-6a96-438f-bc23-b940e105439a",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ywLQQstLkR9YAjZH",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appk0B62e0sHOJw8S",
+          "mode": "list",
+          "cachedResultName": "Engineering Project Management",
+          "cachedResultUrl": "https://airtable.com/appk0B62e0sHOJw8S"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblAJXUvtjqlGsuB6",
+          "mode": "list",
+          "cachedResultName": "Analyzed CVs",
+          "cachedResultUrl": "https://airtable.com/appk0B62e0sHOJw8S/tblAJXUvtjqlGsuB6"
+        },
+        "filterByFormula": "={Email} = '{{ $json.From.split(\"<\").pop().replace(\">\", \"\") }}'",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        864,
+        -80
+      ],
+      "id": "825c96c4-993d-4b81-a284-3e2eebf4067f",
+      "name": "Search records",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "LPCPJePekZ39u5FE",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appk0B62e0sHOJw8S",
+          "mode": "list",
+          "cachedResultName": "Engineering Project Management",
+          "cachedResultUrl": "https://airtable.com/appk0B62e0sHOJw8S"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblAJXUvtjqlGsuB6",
+          "mode": "list",
+          "cachedResultName": "Analyzed CVs",
+          "cachedResultUrl": "https://airtable.com/appk0B62e0sHOJw8S/tblAJXUvtjqlGsuB6"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.Record_Id }}",
+            "Summary": "={{ $json.Evaluation_Summary }}",
+            "Status": "={{ $json.Status === \"INTERVIEW_PASSED\" ? \"Interviewed\" : \"Rejected\" }}",
+            "Interview Score": "={{ $json.Interview_Score }}",
+            "Final Score": "={{ $json.Final_Score }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Candidate Name",
+              "displayName": "Candidate Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Phone number",
+              "displayName": "Phone number",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Experience",
+              "displayName": "Experience",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Habilities",
+              "displayName": "Habilities",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Suggested Position",
+              "displayName": "Suggested Position",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "File Link",
+              "displayName": "File Link",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Related Job Opening",
+              "displayName": "Related Job Opening",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Client",
+              "displayName": "Client",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "array",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "Interview Score",
+              "displayName": "Interview Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Final Score",
+              "displayName": "Final Score",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Pending",
+                  "value": "Pending"
+                },
+                {
+                  "name": "Interviewed",
+                  "value": "Interviewed"
+                },
+                {
+                  "name": "Rejected",
+                  "value": "Rejected"
+                },
+                {
+                  "name": "Hired",
+                  "value": "Hired"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "dedupe_key",
+              "displayName": "dedupe_key",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.1,
+      "position": [
+        1664,
+        -80
+      ],
+      "id": "9dcc1168-52bc-436e-b24f-e88616ca4f0c",
+      "name": "Update record",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "LPCPJePekZ39u5FE",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Search records",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Parse Interview Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Interview Score": {
+      "main": [
+        [
+          {
+            "node": "Update record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Interview Result": {
+      "main": [
+        [
+          {
+            "node": "Send Result Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Result Email": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update record": {
+      "main": [
+        [
+          {
+            "node": "Check Interview Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "7bcb0670-00db-465e-8879-4bb8549547ad",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "d0996c5ea8fa280565fde8b2cfb882859b9992222c637bea119e17ad257cd681"
+  },
+  "id": "ZlEXDKRIzSlPrVv2",
+  "tags": []
+}
